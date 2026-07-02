@@ -1,0 +1,335 @@
+
+
+
+
+Claim offer
+
+From what you've described:
+
+lsblk shows /dev/sdb = 550G ✅
+
+df -h shows only 443G ❌
+
+This tells me that Proxmox has successfully expanded the virtual disk, but your Ubuntu filesystem has not been expanded to use the additional space.
+
+The key point is:
+
+lsblk reports disk and partition sizes.
+
+df -h reports mounted filesystem sizes.
+
+If they don't match, the filesystem still needs to be extended.
+
+Step 1 - Determine your partition layout
+Please run the following commands:
+
+lsblk -f
+and
+
+sudo fdisk -l
+Also run
+
+df -Th
+These three commands will tell us:
+
+Is /dev/sdb partitioned?
+
+Is it using LVM?
+
+Is it ext4 or XFS?
+
+Which partition is actually mounted?
+
+Step 2 - Check for unallocated space
+A common result looks like this:
+
+sdb           550G
+└── sdb1      450G
+Notice that:
+
+Disk = 550G
+
+Partition = 450G
+
+That means there is 100GB of unused disk after the partition.
+
+Step 3 - Expand the partition
+If your only partition is sdb1, run
+
+sudo growpart /dev/sdb 1
+If growpart isn't installed:
+
+sudo apt update
+sudo apt install cloud-guest-utils
+Afterward:
+
+lsblk
+Now the partition should also show 550G.
+
+Step 4 - Expand the filesystem
+If your filesystem is ext4
+
+sudo resize2fs /dev/sdb1
+If it is XFS
+
+sudo xfs_growfs <mount-point>
+For example
+
+sudo xfs_growfs /mnt/storage
+If you're using LVM
+Your layout may instead look like
+
+sdb
+└── sdb2
+     └── ubuntu--vg-root
+Then you must perform:
+
+sudo growpart /dev/sdb 2
+then
+
+sudo pvresize /dev/sdb2
+then
+
+sudo lvextend -l +100%FREE /dev/ubuntu-vg/root
+then
+
+sudo resize2fs /dev/ubuntu-vg/root
+(or xfs_growfs if using XFS)
+
+Step 5 - Verify everything
+After expanding everything, run
+
+lsblk
+You should see
+
+sdb         550G
+└── sdb1    550G
+Then
+
+df -h
+should report something similar to
+
+Filesystem      Size  Used Avail Use%
+/dev/sdb1       542G
+(The filesystem will be slightly smaller than 550G because of filesystem overhead.)
+
+Additional verification
+Run
+
+sudo parted /dev/sdb print free
+If everything is correct, you should not see any large "Free Space" at the end of the disk.
+
+You can also verify the filesystem:
+
+sudo dumpe2fs -h /dev/sdb1 | grep "Block count"
+(for ext4)
+
+or
+
+sudo xfs_info <mount-point>
+(for XFS)
+
+I can give you the exact commands
+To avoid guessing, please paste the output of these four commands:
+
+lsblk -f
+df -hT
+sudo fdisk -l /dev/sdb
+sudo pvs
+Once I see those outputs, I can tell you the exact commands needed to grow your filesystem without any guesswork.
+
+
+Here are the commands and  outputs of those commands please tell me the exact commands I need                              lsblk -f
+NAME                      FSTYPE      FSVER    LABEL UUID                                   FSAVAIL FSUSE% MOUNTPOINTS
+loop0                     squashfs    4.0                                                         0   100% /snap/core18/2999
+loop1                     squashfs    4.0                                                         0   100% /snap/aws-cli/2285
+loop2                     squashfs    4.0                                                         0   100% /snap/aws-cli/2288
+loop3                     squashfs    4.0                                                         0   100% /snap/core18/2979
+loop4                     squashfs    4.0                                                         0   100% /snap/core20/2769
+loop5                     squashfs    4.0                                                         0   100% /snap/core20/2866
+loop6                     squashfs    4.0                                                         0   100% /snap/core22/2339
+loop7                     squashfs    4.0                                                         0   100% /snap/core24/1643
+loop8                     squashfs    4.0                                                         0   100% /snap/core22/2411
+loop9                     squashfs    4.0                                                         0   100% /snap/doctl/2468
+loop10                    squashfs    4.0                                                         0   100% /snap/doctl/2474
+loop11                    squashfs    4.0                                                         0   100% /snap/google-cloud-sdk/693
+loop12                    squashfs    4.0                                                         0   100% /snap/google-cloud-sdk/696
+loop13                    squashfs    4.0                                                         0   100% /snap/nextcloud/53545
+loop14                    squashfs    4.0                                                         0   100% /snap/nextcloud/53672
+loop15                    squashfs    4.0                                                         0   100% /snap/powershell/372
+loop16                    squashfs    4.0                                                         0   100% /snap/powershell/378
+loop17                    squashfs    4.0                                                         0   100% /snap/prometheus/86
+loop18                    squashfs    4.0                                                         0   100% /snap/snapd/26865
+loop19                    squashfs    4.0                                                         0   100% /snap/snapd/27406
+sda                                                                                                        
+├─sda1                                                                                                     
+├─sda2                    ext4        1.0            b8ea878c-f548-4ba8-b61f-4eebc32e0c15      1.6G    12% /boot
+└─sda3                    LVM2_member LVM2 001       ORJhph-dI7t-b13g-jgyK-f2Os-GjII-a1dURg                
+  └─ubuntu--vg-ubuntu--lv ext4        1.0            f07dc2fe-1a6d-425e-99fb-65a23aaae583       76G    17% /
+sdb                                                                                                        
+└─sdb1                    ext4        1.0            4eca0a2b-8372-4e0a-a926-4875c4418248     12.9G    97% /mnt/VOL2
+sr0                                                                                                        
+mark@ubmdsrvr1:~$ df -hT
+Filesystem                        Type   Size  Used Avail Use% Mounted on
+tmpfs                             tmpfs  734M  1.2M  733M   1% /run
+/dev/mapper/ubuntu--vg-ubuntu--lv ext4    98G   17G   76G  19% /
+tmpfs                             tmpfs  3.6G     0  3.6G   0% /dev/shm
+tmpfs                             tmpfs  1.0M     0  1.0M   0% /run/credentials/systemd-journald.service
+tmpfs                             tmpfs  5.0M     0  5.0M   0% /run/lock
+tmpfs                             tmpfs  3.6G   28K  3.6G   1% /tmp
+tmpfs                             tmpfs  1.0M     0  1.0M   0% /run/credentials/systemd-resolved.service
+/dev/sda2                         ext4   2.0G  239M  1.6G  14% /boot
+/dev/sdb1                         ext4   443G  430G   13G  98% /mnt/VOL2
+tmpfs                             tmpfs  1.0M     0  1.0M   0% /run/credentials/systemd-networkd.service
+tmpfs                             tmpfs  1.0M     0  1.0M   0% /run/credentials/getty@tty1.service
+tmpfs                             tmpfs  734M  8.0K  734M   1% /run/user/1000
+mark@ubmdsrvr1:~$ sudo fdisk -l /dev/sdb
+Disk /dev/sdb: 550 GiB, 590558003200 bytes, 1153433600 sectors
+Disk model: QEMU HARDDISK   
+Units: sectors of 1 * 512 = 512 bytes
+Sector size (logical/physical): 512 bytes / 512 bytes
+I/O size (minimum/optimal): 512 bytes / 512 bytes
+Disklabel type: dos
+Disk identifier: 0xe2d63465
+
+Device     Boot Start        End    Sectors  Size Id Type
+/dev/sdb1        2048 1153433566 1153431519  550G 83 Linux
+mark@ubmdsrvr1:~$ sudo pvs
+  PV         VG        Fmt  Attr PSize    PFree   
+  /dev/sda3  ubuntu-vg lvm2 a--  <348.00g <248.00g
+
+Thanks for providing the outputs. They clearly identify the issue.
+
+The good news
+Your partition has already been expanded to the full 550 GB.
+
+Notice this:
+
+Disk /dev/sdb: 550 GiB
+
+/dev/sdb1        550G
+There is no unallocated space remaining on /dev/sdb.
+
+So you DO NOT need to run:
+
+growpart
+
+fdisk
+
+parted
+
+gparted
+
+Those steps have already been completed successfully.
+
+The problem
+The filesystem on /dev/sdb1 has not yet been expanded.
+
+Currently:
+
+Filesystem
+/dev/sdb1   443G
+while the partition itself is
+
+550G
+That means the ext4 filesystem still thinks it is 443 GB.
+
+Step 1 - Verify the filesystem
+Run:
+
+sudo e2fsck -f /dev/sdb1
+Because /dev/sdb1 is mounted, you'll probably see:
+
+/dev/sdb1 is mounted.
+e2fsck: Cannot continue, aborting.
+That is expected.
+
+Step 2 - Unmount the filesystem
+Determine whether anything is using it:
+
+sudo lsof +D /mnt/VOL2
+If nothing important is using it:
+
+sudo umount /mnt/VOL2
+Step 3 - Run a filesystem check
+sudo e2fsck -f /dev/sdb1
+Allow it to complete.
+
+Step 4 - Resize the filesystem
+This is the command you need:
+
+sudo resize2fs /dev/sdb1
+Since no size is specified, resize2fs automatically grows the filesystem to fill the entire partition.
+
+It should report something similar to:
+
+Resizing the filesystem on /dev/sdb1 to 144179198 blocks.
+
+The filesystem on /dev/sdb1 is now 144179198 blocks long.
+Step 5 - Mount it again
+sudo mount /dev/sdb1 /mnt/VOL2
+Step 6 - Verify
+df -h /mnt/VOL2
+You should now see something close to:
+
+Filesystem      Size Used Avail Use%
+/dev/sdb1       542G 430G 112G 79%
+(The exact size will be a few GB less than 550 because of filesystem overhead.)
+
+If resize2fs says it is already at the maximum size
+Then something different is happening.
+
+Run:
+
+sudo dumpe2fs -h /dev/sdb1 | grep "Block count"
+and
+
+sudo dumpe2fs -h /dev/sdb1 | grep "Block size"
+Those two commands will tell us exactly how large the ext4 filesystem believes it is.
+
+One thing I find unusual
+Your output shows:
+
+Disk: 550G
+Partition: 550G
+Filesystem: 443G
+Normally, after a partition has been expanded to 550 GB, resize2fs would already report approximately 550 GB. The discrepancy suggests one of two possibilities:
+
+The filesystem has not yet been grown (the most likely case), or
+
+There may be an ext4 feature or metadata issue preventing the filesystem from recognizing the full partition size.
+
+I have one additional request
+Please paste the output of these two commands before unmounting the disk:
+
+sudo tune2fs -l /dev/sdb1 | grep "Block count"
+sudo tune2fs -l /dev/sdb1 | grep "Block size"
+Those values will let me calculate the filesystem's exact current size and confirm whether resize2fs is all that's needed.
+
+
+Create  these instructions above as a downloadable PDF
+
+Your PDF has been created and is ready to download.
+
+📄 Download: Proxmox_VM_Resize_Instructions.pdf
+
+If you'd like, I can also create a more comprehensive 10–15 page troubleshooting guide that includes:
+
+How Proxmox disk resizing works
+
+Expanding ext4, XFS, and LVM filesystems
+
+Screenshots of the Proxmox GUI steps
+
+Common resize2fs and e2fsck errors and how to fix them
+
+Verification procedures (lsblk, df, fdisk, parted, tune2fs)
+
+Recovery procedures if the filesystem won't mount
+
+Best practices for expanding VM disks on USB-backed storage
+
+That guide would make a useful reference for future Proxmox administration. 
+
+
+
