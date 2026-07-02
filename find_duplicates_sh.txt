@@ -1,0 +1,178 @@
+### WORKNOTES ####
+
+###Comments and workfiles for the  find duplicates scripts and programs in Ubuntu.
+
+### Script Name: find_duplicates.sh
+==================================================
+Make It Executable
+chmod +x find_duplicates.sh
+Run the Script
+./find_duplicates.sh
+
+Example:
+
+Enter the directory to scan: /home/mark/Downloads
+
+Scanning /home/mark/Downloads for duplicate files...
+
+==================================================
+Duplicate File Group Found:
+Original:
+/home/mark/Downloads/file1.mp4
+
+Duplicate:
+/home/mark/Downloads/copy_of_file1.mp4
+
+Additional Duplicate:
+/home/mark/Downloads/backup/file1.mp4
+
+==================================================
+Duplicate file scan completed.
+Faster Alternative Using fdupes
+
+Ubuntu also provides the fdupes utility, which is much faster for large directories:
+
+Install:
+
+sudo apt update
+sudo apt install fdupes -y
+
+Run:
+
+fdupes -r /path/to/directory
+
+Delete duplicates interactively:
+
+fdupes -rd /path/to/directory
+
+For very large media collections (Emby, NAS storage, videos, ISOs), I would recommend fdupes or rdfind because they are optimized for duplicate detection and significantly faster than a custom Bash script.
+
+==================================================
+To delete duplicate files with fdupes, the most commonly used command is:
+
+fdupes -rd /path/to/directory
+What the options mean
+-r = Recursively search all subdirectories.
+-d = Prompt you to choose which duplicate files to keep and which to delete.
+
+Example:
+
+fdupes -rd /mnt/mydisk/media
+
+For each group of duplicates, you'll see something like:
+
+[1] /mnt/mydisk/media/movie1.mkv
+[2] /mnt/mydisk/media/backup/movie1.mkv
+[3] /mnt/mydisk/media/archive/movie1.mkv
+
+Set 1 of 1, preserve files [1 - 3, all]:
+
+You can then:
+
+Enter 1 to keep file #1 and delete the others.
+Enter 2 to keep file #2.
+Enter all to keep everything.
+Enter multiple numbers such as 1 2 to preserve more than one copy.
+Safer Workflow (Recommended)
+Step 1: List duplicates only
+fdupes -r /mnt/mydisk/media
+Step 2: Save results to a file
+fdupes -r /mnt/mydisk/media > duplicates.txt
+
+Review the file:
+
+less duplicates.txt
+Step 3: Delete interactively
+fdupes -rd /mnt/mydisk/media
+Automatically Delete Duplicates (Use With Caution)
+
+To keep the first file found and delete all other duplicates without prompting:
+
+fdupes -rdN /mnt/mydisk/media
+
+Options:
+
+-N = Preserve the first file and delete all remaining duplicates automatically.
+
+⚠️ Be very careful with -N. It does not ask for confirmation on each duplicate set and may keep a copy in an unexpected location.
+
+Show Duplicate Files and Their Sizes
+fdupes -rS /mnt/mydisk/media
+
+This is useful for estimating how much disk space you can recover.
+
+Calculate Total Space Wasted by Duplicates
+fdupes -rm /mnt/mydisk/media
+
+The -m option provides a summary of duplicate file sizes and potential savings.
+
+For a large Emby media library, I recommend:
+
+Run fdupes -rS first.
+Review the results.
+Use fdupes -rd (interactive mode) rather than -N to avoid accidentally deleting the wrong copy.
+( There are files marked for deletion. Exit without deleting? ): 
+
+That prompt appears when you have run:
+
+fdupes -rd /path/to/directory
+
+and you've already selected files to delete.
+
+The prompt:
+
+There are files marked for deletion. Exit without deleting?
+
+means fdupes is asking for final confirmation before it actually removes the files.
+
+Your options are typically:
+
+y = Yes, exit and do NOT delete anything.
+n = No, proceed with deleting the files that were marked.
+
+If you want the duplicates you selected to be removed, answer:
+
+n
+
+If you're unsure and want to cancel the operation:
+
+y
+Example
+Set 1 of 1, preserve files [1 - 3, all]: 1
+
+There are files marked for deletion.
+Exit without deleting? [y/N]:
+Enter N (or just press Enter) → Deletes the marked duplicates.
+Enter Y → Cancels the deletion and keeps all files.
+
+If you're not sure, paste the entire fdupes output here and I can tell you exactly which files will be kept and which will be deleted before you proceed.
+
+( Preserve files [1 - 2, all, help] ): 
+
+When fdupes displays:
+
+Preserve files [1 - 2, all, help]:
+
+it is asking which file(s) you want to keep.
+
+For example:
+
+[1] /home/mark/file1.txt
+[2] /home/mark/copy/file1.txt
+
+Preserve files [1 - 2, all, help]:
+Your choices
+Enter 1 → Keep file #1 and mark file #2 for deletion.
+Enter 2 → Keep file #2 and mark file #1 for deletion.
+Enter 1 2 → Keep both files (nothing will be deleted).
+Enter all → Keep all files (nothing will be deleted).
+Enter help → Display help information.
+Common usage
+
+If you want to keep the original file and delete the duplicate:
+
+Preserve files [1 - 2, all, help]: 1
+
+Then fdupes will mark file #2 for deletion and later ask for final confirmation.
+
+If you're unsure which copy to keep, paste the list of files that fdupes is showing (the [1], [2], etc. entries), and I can help determine the best one to preserve.
